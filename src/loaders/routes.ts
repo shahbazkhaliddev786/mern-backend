@@ -20,7 +20,7 @@ import { internalRouter } from '../routes/internal.routes.js';
 export default async function routesLoader(app: Express) {
   // Root endpoint
   app.get('/', (_, res) => {
-    res.status(200).json({ status: 'success', message: 'Welcome to the MERN eCommerce API! The backend is live.' });
+    res.status(200).json({ status: 'success', message: 'Welcome to aljo store API! The backend is live.' });
   });
 
   // API versioned routes
@@ -45,7 +45,7 @@ export default async function routesLoader(app: Express) {
     if (req.path === '/' || req.path === '/api/index' || req.path === '/api/index.ts' || req.path === '') {
       return res.status(200).json({
         status: 'success',
-        message: 'Welcome to the MERN eCommerce API! The backend is live.'
+        message: 'Welcome to aljo store API! The backend is live.'
       });
     }
 

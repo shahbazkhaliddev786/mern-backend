@@ -18,7 +18,7 @@ by the decisions, not by the logos. The design doc this realises is `docs/shoppi
 
 | Signal  | Produced by                          | Shipped via            | Lands in (Grafana Cloud) |
 |---------|--------------------------------------|------------------------|--------------------------|
-| Logs    | `pino` (`src/utils/logger.ts`)       | stdout → Vercel Log Drain | **Loki**              |
+| Logs    | `pino` (`src/utils/logger.ts`)       | OTLP/HTTP push (logs API emit) | **Loki**          |
 | Traces  | OpenTelemetry (`src/tracing.ts`)     | OTLP/HTTP push         | **Tempo**                |
 | Metrics | OpenTelemetry auto-instrumentation   | OTLP/HTTP push         | **Mimir** (Prometheus-compatible) |
 
@@ -28,8 +28,12 @@ query/dashboard side — we just don't run a Prometheus server.
 ## The three pillars, and when each is used
 
 - **Logs** — *what happened* on one request. Structured JSON (`pino`), one event per line
-  (`AGENT_ESCALATION`, `SUPPORT_REQUEST_SUBMITTED`, …). Dev uses `pino-pretty`; prod is raw JSON
-  so Loki can parse fields.
+  (`AGENT_ESCALATION`, `SUPPORT_REQUEST_SUBMITTED`, …). Dev uses `pino-pretty`; prod is raw JSON.
+  The logger wrapper (`src/utils/logger.ts`) also **emits each line through the OTel Logs API**, which
+  exports to Loki over the **same OTLP pipeline** as traces and metrics — no Vercel Log Drain needed
+  (Log Drains are a Vercel Pro feature; this works on Hobby). It's an explicit emit, not module-hooked
+  auto-instrumentation, so it's deterministic under any loader; the emit captures the active span, so
+  logs ↔ traces correlate in Grafana.
 - **Traces** — *where* time went and how a request flowed (HTTP → Postgres → agent turn). Spans
   come from the HTTP/PG instrumentation and from the agent's own code (`graph.ts`,
   `chat.service.ts`). They carry ids, names and numbers — **never** message text.
@@ -102,33 +106,39 @@ observability cost stays proportional to traffic rather than growing unbounded.
 
 ### 6. Serverless flush
 
-A Vercel function can freeze the instant a response ends, before the periodic reader or batch span
-processor would flush. So request handlers that may freeze call `flushTelemetry()`
-(`src/tracing.ts`), which force-flushes **both** spans and metrics with a timeout and never throws.
-See the agent handlers in `src/controllers/agent.controller.ts`. Trade-off: metrics on a cold
-instance that's frozen between the 15s export intervals can still be lost — acceptable for this
+A Vercel function can freeze the instant a response ends, before the periodic reader or batch
+processors would flush. So request handlers that may freeze call `flushTelemetry()`
+(`src/tracing.ts`), which force-flushes **spans, metrics and logs** with a timeout and never throws.
+See the agent handlers in `src/controllers/agent.controller.ts`. Trade-off: telemetry on a cold
+instance that's frozen between export intervals can still be lost — acceptable for this
 workload, and called out here on purpose rather than hidden.
 
 ## Setup (Grafana Cloud free tier)
 
-Grafana Cloud exposes a single OTLP/HTTP endpoint that fans traces → Tempo and metrics → Mimir.
+Grafana Cloud exposes a single OTLP/HTTP endpoint that fans **all three** signals — traces → Tempo,
+metrics → Mimir, logs → Loki.
 
-1. Create a free Grafana Cloud stack. In **Connections → OpenTelemetry**, copy the **OTLP endpoint**
-   and generate a token. Grafana Cloud authenticates with HTTP Basic: `base64("<instanceID>:<token>")`.
-2. Set these env vars (Vercel project settings + local `.env`):
+1. Create a free Grafana Cloud stack. In **Connections → Add new connection → OpenTelemetry**, choose
+   **Serverless / Other**, and generate an API token (scopes `metrics:write`, `logs:write`,
+   `traces:write`). The page prints the two env vars below (the token is embedded in the Base64 of the
+   headers — there is no separate token variable).
+2. Set these env vars on Vercel (Production) — no code change needed; the exporters read the standard
+   variables directly:
 
    ```
    OTEL_EXPORTER_OTLP_ENDPOINT=https://otlp-gateway-<region>.grafana.net/otlp
-   OTEL_EXPORTER_OTLP_HEADERS=Authorization=Basic <base64(instanceID:token)>
+   OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+   OTEL_EXPORTER_OTLP_HEADERS=Authorization=Basic <real base64(instanceID:token)>
    ```
 
-   The OTLP exporters read both standard variables directly — no code change needed. Setting the
-   endpoint is what switches traces **and** metrics on.
-3. **Logs → Loki:** add a **Vercel Log Drain** pointing at your Grafana Cloud Loki push endpoint.
-   `pino` already writes JSON to stdout, which Vercel forwards. (No in-process log exporter — that
-   risks losing lines when the function freezes.)
-4. In Grafana, add the stack's Prometheus (Mimir), Loki and Tempo data sources (pre-wired in Grafana
-   Cloud) and enable the **trace-to-logs** / **logs-to-trace** correlation on `traceId`.
+   Setting the endpoint is the single switch that turns on traces, metrics **and** logs. `service.name`
+   is set in code (`aljo-store-backend`), so `OTEL_SERVICE_NAME` is not needed.
+3. Redeploy (env changes only apply to a new deployment).
+4. In Grafana, the stack's Prometheus (Mimir), Loki and Tempo data sources are pre-wired; the trace ↔
+   logs correlation works on the `traceId` the pino bridge attaches.
+
+**No Vercel Log Drain** — logs ship in-process over OTLP (Log Drains are a Vercel Pro feature; this
+approach works on Hobby and keeps everything on one pipeline).
 
 ## What's intentionally *not* here
 

@@ -11,6 +11,7 @@ import { context, propagation, trace } from '@opentelemetry/api';
 import { NodeSDK, resources, tracing as sdkTracing } from '@opentelemetry/sdk-node';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto';
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto';
+import { AggregationTemporalityPreference } from '@opentelemetry/exporter-metrics-otlp-http';
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
 import { PgInstrumentation } from '@opentelemetry/instrumentation-pg';
@@ -32,9 +33,16 @@ export function startTracing(exporters: sdkTracing.SpanExporter[], { immediate =
   // app is serverless, so Prometheus can't scrape it). LangSmith is traces only, so a LangSmith-only
   // run has no reader. Off in tests (`immediate`), which only assert on spans. Once a reader is
   // registered, HttpInstrumentation and PgInstrumentation emit RED metrics on their own.
+  //
+  // DELTA temporality (not the default cumulative): each Vercel function is ephemeral, so cumulative
+  // counters would reset to 0 on every cold start and show up as constant counter resets. DELTA lets
+  // each short-lived instance report its own increment, which Grafana Cloud sums.
   metricReader =
     !immediate && config.OTEL_EXPORTER_OTLP_ENDPOINT
-      ? new PeriodicExportingMetricReader({ exporter: new OTLPMetricExporter(), exportIntervalMillis: 15000 })
+      ? new PeriodicExportingMetricReader({
+          exporter: new OTLPMetricExporter({ temporalityPreference: AggregationTemporalityPreference.DELTA }),
+          exportIntervalMillis: 15000,
+        })
       : null;
   sdk = new NodeSDK({
     resource: resources.resourceFromAttributes({ 'service.name': 'aljo-store-backend', 'deployment.environment.name': config.ENV }),

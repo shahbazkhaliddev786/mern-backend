@@ -10,6 +10,8 @@
 import { context, propagation, trace } from '@opentelemetry/api';
 import { NodeSDK, resources, tracing as sdkTracing } from '@opentelemetry/sdk-node';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto';
+import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto';
+import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
 import { PgInstrumentation } from '@opentelemetry/instrumentation-pg';
 import { LangSmithOTLPTraceExporter } from 'langsmith/experimental/otel/exporter';
@@ -17,6 +19,7 @@ import config from './config/config.js';
 
 let sdk: NodeSDK | null = null;
 let processors: sdkTracing.SpanProcessor[] = [];
+let metricReader: PeriodicExportingMetricReader | null = null;
 
 /**
  * Starts tracing with the given exporters. `immediate` exports each span as it ends, for tests;
@@ -25,9 +28,18 @@ let processors: sdkTracing.SpanProcessor[] = [];
 export function startTracing(exporters: sdkTracing.SpanExporter[], { immediate = false } = {}): void {
   if (sdk) return;
   processors = exporters.map((exporter) => (immediate ? new sdkTracing.SimpleSpanProcessor(exporter) : new sdkTracing.BatchSpanProcessor(exporter)));
+  // Metrics go to the general OTLP backend only (Grafana Cloud's Mimir, spec: push over OTLP — the
+  // app is serverless, so Prometheus can't scrape it). LangSmith is traces only, so a LangSmith-only
+  // run has no reader. Off in tests (`immediate`), which only assert on spans. Once a reader is
+  // registered, HttpInstrumentation and PgInstrumentation emit RED metrics on their own.
+  metricReader =
+    !immediate && config.OTEL_EXPORTER_OTLP_ENDPOINT
+      ? new PeriodicExportingMetricReader({ exporter: new OTLPMetricExporter(), exportIntervalMillis: 15000 })
+      : null;
   sdk = new NodeSDK({
     resource: resources.resourceFromAttributes({ 'service.name': 'aljo-store-backend', 'deployment.environment.name': config.ENV }),
     spanProcessors: processors,
+    ...(metricReader ? { metricReader } : {}),
     // No query values: Postgres spans keep the SQL, whose values travel separately as parameters
     // and aren't recorded.
     instrumentations: [new HttpInstrumentation(), new PgInstrumentation({ enhancedDatabaseReporting: false })],
@@ -65,6 +77,7 @@ export async function stopTracing(timeoutMs = 1000): Promise<void> {
   const stopping = sdk;
   sdk = null;
   processors = [];
+  metricReader = null;
   let timer: NodeJS.Timeout | undefined;
   try {
     // Shutdown flushes first; an exporter that never answers mustn't keep the registrations alive.
@@ -95,6 +108,30 @@ export async function flushTraces(timeoutMs = 2000): Promise<void> {
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Sends buffered metrics before a response ends, for the same reason as spans: a Vercel function
+ * can be frozen right after, and the periodic reader may never fire on its own. Waits at most
+ * `timeoutMs`, and never throws. A no-op when metrics are off.
+ */
+export async function flushMetrics(timeoutMs = 2000): Promise<void> {
+  if (!metricReader) return;
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<'timeout'>((resolve) => (timer = setTimeout(() => resolve('timeout'), timeoutMs)));
+  try {
+    const result = await Promise.race([metricReader.forceFlush(), timeout]);
+    if (result === 'timeout') await logWarning('METRIC_FLUSH_TIMEOUT', { timeoutMs });
+  } catch (error) {
+    await logWarning('METRIC_FLUSH_FAILED', { error: error instanceof Error ? error.message : String(error) });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Flushes both spans and metrics. Call this at the end of a request that may freeze the function. */
+export async function flushTelemetry(timeoutMs = 2000): Promise<void> {
+  await Promise.all([flushTraces(timeoutMs), flushMetrics(timeoutMs)]);
 }
 
 // Loaded on use, long after start-up, so this file keeps no app imports beyond config.

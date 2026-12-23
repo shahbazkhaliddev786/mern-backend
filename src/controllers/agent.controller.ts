@@ -10,7 +10,7 @@ import { cleanFileName, findSensitive } from '../agent/guard.js';
 import { FEEDBACK_REASONS, saveFeedback, snapshotTurn } from '../agent/online-evals.js';
 import { formatSse } from '../agent/stream.js';
 import { createAvatarUpload, findOwnedUpload, formatSize } from '../services/upload.service.js';
-import { flushTraces } from '../tracing.js';
+import { flushTelemetry } from '../tracing.js';
 import { apiResponse } from '../utils/api.response.js';
 import { ID_PATTERN } from '../utils/ids.js';
 import logger from '../utils/logger.js';
@@ -138,8 +138,8 @@ export const createChatHandler =
       if (abort.signal.aborted) break;
       res.write(formatSse(event));
     }
-    // Spec 017: send the turn's spans before ending, since a Vercel function can be frozen after.
-    await flushTraces();
+    // Spec 017: send the turn's spans and metrics before ending, since a Vercel function can be frozen after.
+    await flushTelemetry();
     res.end();
   };
 
@@ -177,7 +177,7 @@ export const createFeedbackHandler =
     // Ids and the rating only; the comment stays in the database.
     logger.info('AGENT_FEEDBACK', { userId, threadId: body.threadId, replyId: body.replyId, rating: body.rating, reason: body.reason ?? null });
     trace.getActiveSpan()?.setAttributes({ 'agent.reply_id': body.replyId, 'agent.feedback': body.rating });
-    await flushTraces();
+    await flushTelemetry();
     apiResponse(res, 200, 'success', 'Thanks for the feedback');
   };
 
@@ -194,7 +194,7 @@ export const uploadAvatarHandler = async (req: Request, res: Response): Promise<
     return apiResponse(res, 400, 'error', SENSITIVE_MESSAGE);
   }
   const upload = await createAvatarUpload(userId, { ...req.file, originalname: cleanFileName(req.file.originalname) });
-  await flushTraces();
+  await flushTelemetry();
   apiResponse(res, 201, 'success', 'Image received', upload);
 };
 

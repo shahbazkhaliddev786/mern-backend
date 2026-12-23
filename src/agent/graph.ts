@@ -15,6 +15,7 @@ import { AGENT_EFFORT, AGENT_MODELS, STEP_BUDGET, type AgentConfig } from './con
 import crypto from 'node:crypto';
 import { trace, type Span } from '@opentelemetry/api';
 import { raiseAlert } from './alerts.js';
+import { recordEscalation, recordModelTokens } from './metrics.js';
 import { findSensitive, redact } from './guard.js';
 import { GIVE_UP_REPLY, REFUSAL_REPLY, SENSITIVE_REPLY, SYSTEM_PROMPT } from './prompt.js';
 import { HISTORY_ONLY_PREFIX, isToolError, visibleText } from './stream.js';
@@ -189,7 +190,10 @@ export function buildAgentGraph({ model, tools, checkpointer, userId, summarize,
       try {
         const message = await chat.invoke([systemMessage, ...state.messages]);
         const usage = usageOf(message);
-        if (usage) logger.info('AGENT_MODEL_USAGE', { thread: threadOf(config), model: AGENT_MODELS[role], effort: AGENT_EFFORT[role], ...usage });
+        if (usage) {
+          logger.info('AGENT_MODEL_USAGE', { thread: threadOf(config), model: AGENT_MODELS[role], effort: AGENT_EFFORT[role], ...usage });
+          recordModelTokens({ model: AGENT_MODELS[role], effort: AGENT_EFFORT[role] }, usage);
+        }
         const stopReason = (message.response_metadata as { stop_reason?: string } | undefined)?.stop_reason;
         endSpan(span, {
           'gen_ai.system': 'anthropic',
@@ -341,8 +345,10 @@ export function buildAgentGraph({ model, tools, checkpointer, userId, summarize,
   // Spec 015: hand the rest of the turn to Opus once, if there is one and the budget allows.
   const escalate = async (state: State, config: LangGraphRunnableConfig) => {
     const reason = stuckReason(state);
-    const log = (outcome: 'escalated' | 'over_budget' | 'no_model') =>
+    const log = (outcome: 'escalated' | 'over_budget' | 'no_model') => {
       logger.warn('AGENT_ESCALATION', { userId, thread: threadOf(config), reason, outcome });
+      recordEscalation({ reason, outcome });
+    };
     if (state.escalated) return new Command({ goto: 'give_up' });
     if (!escalation) {
       log('no_model');

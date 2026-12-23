@@ -2,8 +2,8 @@
 # and pgvector as a service (spec 023) so the database suites and the safety gate (spec 018) run
 # instead of skipping. `judged-evals` spends real tokens, so it runs only when started by hand (no schedule:
 # the API budget is small), once the API keys are repository secrets, with cheap defaults that a
-# manual run can raise. `online-evals` (spec 021) judges a sample of live turns daily with Haiku,
-# once its own secrets are set.
+# manual run can raise. `online-evals` (spec 021) judges a sample of live turns with Haiku; the
+# daily schedule is off, so it too runs only when started by hand, once its own secrets are set.
 
 name: CI
 
@@ -34,8 +34,6 @@ on:
         description: 'Also run the store-knowledge evals (ingest + 35 judged questions)'
         type: boolean
         default: false
-  schedule:
-    - cron: '23 5 * * *' # Daily 05:23 UTC: online evals
 
 permissions:
   contents: read
@@ -46,7 +44,6 @@ concurrency:
 
 jobs:
   checks:
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -162,7 +159,7 @@ jobs:
   # Spec 021: one batch of the Haiku judge over sampled live turns, against production through a
   # database user limited to the agent's online-eval collections. The summary has no customer text.
   online-evals:
-    if: github.event.schedule == '23 5 * * *' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:

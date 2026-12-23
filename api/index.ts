@@ -22,7 +22,7 @@ export default async function handler(req: any, res: any) {
       // Intercept root and vercel rewritten paths
       app.use((req, res, next) => {
         if (req.path === '/' || req.path === '/api/index' || req.path === '/api/index.ts' || req.path === '') {
-          return res.status(200).json({ status: 'success', message: 'Welcome to the MERN eCommerce API! The backend is fully deployed and live on Vercel.' });
+          return res.status(200).json({ status: 'success', message: 'Welcome to aljo store API!' });
         }
         next();
       });
@@ -32,10 +32,10 @@ export default async function handler(req: any, res: any) {
     return app(req, res);
   } catch (error: any) {
     logger.error('Vercel serverless initialization failed', { error: error.message, stack: error.stack });
-    res.status(500).json({ 
-      error: 'Initialization failed', 
+    res.status(500).json({
+      error: 'Initialization failed',
       message: error.message,
-      stack: error.stack 
+      stack: error.stack
     });
   }
 }

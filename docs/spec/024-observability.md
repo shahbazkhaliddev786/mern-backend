@@ -75,12 +75,18 @@ whenever `OTEL_EXPORTER_OTLP_ENDPOINT` is set. No second metrics vendor, no `pro
 `/metrics` route. Turning on the reader is enough: the existing `HttpInstrumentation` and
 `PgInstrumentation` start emitting RED metrics on their own.
 
+The exporter uses **DELTA** temporality (set in code, not the default cumulative): each Vercel
+function is ephemeral, so cumulative counters would reset to 0 on every cold start and read as
+constant counter resets. DELTA has each short-lived instance report its own increment, which Grafana
+Cloud sums — the right choice for FaaS.
+
 ### 3. Logs ↔ traces correlation
 
 Every log line written inside a trace carries `traceId` and `spanId` (injected by the `withTraceIds`
 mixin in `src/utils/logger.ts`). In Grafana you can click from a Loki log line straight to its Tempo
 trace and back. This is the single most useful property of the setup, and it's free once the mixin
-is in place.
+is in place. The logger also serializes any `Error` value in a log's metadata (pino otherwise keeps
+stacks only under the `err` key), so error detail isn't silently dropped.
 
 ### 4. No PII, bounded cardinality
 

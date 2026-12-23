@@ -19,7 +19,10 @@ const snapshot = (reply: string, withTools = true): TurnSnapshot => ({
   reply,
 });
 const DAY = 24 * 60 * 60 * 1000;
-const now = new Date('2026-10-26T12:00:00Z');
+// Relative to the real clock, not a fixed date: listFlagged() and saveFeedback() stamp and filter
+// by Date.now(), so a hardcoded past `now` made judge-flagged samples (created at now − 2 days,
+// kept 30 days) expire out of the review queue once that date passed — failing the suite from then on.
+const now = new Date();
 
 async function sample(reply: string, createdAt: Date, extra: Partial<typeof agentTurnSamples.$inferInsert> = {}, withTools = true) {
   await getDb().insert(agentTurnSamples).values({

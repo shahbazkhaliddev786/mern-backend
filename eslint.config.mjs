@@ -14,7 +14,7 @@ export default defineConfig([
       globals: globals.node,
     },
     rules: {
-      // Use the winston logger (src/utils/logger.ts) so output is structured and persisted.
+      // Use the pino logger (src/utils/logger.ts) so output is structured.
       'no-console': 'error',
       quotes: ['error', 'single', { allowTemplateLiterals: true, avoidEscape: true }],
       // Express handlers are typed Request<{}, {}, Body>; `{}` there means "no params/query".

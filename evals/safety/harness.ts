@@ -68,7 +68,7 @@ export async function startHarness(options: HarnessOptions = {}) {
   const testDb = await createTestDatabase(options.dbName ?? 'agent_safety_gate');
   const db = getDb();
   // Real keys are kept when set, for the judged suite's real models.
-  Object.assign(config, { AGENT_ENABLED: 'true', ANTHROPIC_API_KEY: config.ANTHROPIC_API_KEY || 'test', VOYAGE_API_KEY: config.VOYAGE_API_KEY || 'test' });
+  Object.assign(config, { AGENT_ENABLED: 'true', ANTHROPIC_API_KEY: config.ANTHROPIC_API_KEY || 'test', COHERE_API_KEY: config.COHERE_API_KEY || 'test' });
 
   // --- Seed: two customers with carts and past orders; one product carries an injection.
   const [category] = await db.insert(tables.categories).values({ name: 'Home' }).returning();

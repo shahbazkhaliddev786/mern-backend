@@ -2,7 +2,7 @@
 
 > Full stack organized by architectural layer. Each row: **technology → package/model → role → one-line why.** Companion to [`architecture.md`](./architecture.md) (diagram), [`observability.md`](./observability.md), [`evals.md`](./evals.md), and [`security.md`](./security.md).
 
-**At a glance:** MERN · LangGraph.js · Claude Sonnet 5.5 + Haiku 5.5 (+ Opus 5.5 escalation) · SQL product search (Typesense only if evals need it) · RAG (Voyage embeddings + pgvector/full-text hybrid + Voyage rerank) · Zod tool schemas · short-term memory (Postgres checkpointer) · OpenTelemetry → LangSmith · DeepEval-TS. One backend language (Node/TS), one datastore (PostgreSQL on Neon, through Drizzle; MongoDB until spec 023).
+**At a glance:** MERN · LangGraph.js · Claude Sonnet 5.5 + Haiku 5.5 (+ Opus 5.5 escalation) · SQL product search (Typesense only if evals need it) · RAG (Cohere embeddings + pgvector/full-text hybrid + Cohere rerank) · Zod tool schemas · short-term memory (Postgres checkpointer) · OpenTelemetry → LangSmith · DeepEval-TS. One backend language (Node/TS), one datastore (PostgreSQL on Neon, through Drizzle; MongoDB until spec 023).
 
 ---
 
@@ -67,9 +67,9 @@ Full catalog with schemas/notes: [`architecture.md`](./architecture.md) §4.
 |---|---|---|---|
 | **Product search** | SQL query (existing `getAllProductsService`) in v1; Typesense (`typesense`) only if evals need it | Faceted catalog search | Search problem, not RAG — exact filters (price, stock); the catalog is small enough for the database |
 | Search question | The agent model (Sonnet 5.5), in the tool call | A self-contained question for `ask_store_knowledge` | Conversational turns aren't searchable raw; the agent already sees the conversation, so a separate rewrite hop was dropped (spec 013) |
-| Embeddings | **Voyage `voyage-3.5`** (`voyageai`) | Vectorize store-knowledge chunks | Claude-native recommended embeddings |
+| Embeddings | **Cohere `embed-english-v3.0`** (`cohere-ai`) | Vectorize store-knowledge chunks | 1024-dim, strong + cheap; independent vendor (MongoDB acquired Voyage) |
 | Vector + lexical | pgvector (HNSW, cosine) + Postgres full text (`tsvector`, `ts_rank_cd`), fused with RRF | Hybrid retrieve (top ~20) | Keyword + semantic; one datastore |
-| Rerank | **Voyage `rerank-2.5`** | Precision rerank (top ~4) | Cheap precision bump; wrong answer = false promise |
+| Rerank | **Cohere `rerank-v3.5`** | Precision rerank (top ~4) | Cheap precision bump; wrong answer = false promise |
 | Chunking | Structural + Anthropic Contextual Retrieval | Ingestion: 1 logical unit/chunk + context prefix | Docs pre-structured; fixed-size splits mid-policy |
 
 ---
@@ -131,6 +131,6 @@ Full catalog with schemas/notes: [`architecture.md`](./architecture.md) §4.
 
 - **Language:** everything backend is **Node/TS** — agent, tools, evals (DeepEval-TS), OTel. No Python service.
 - **Datastore:** everything is **PostgreSQL on Neon** — app data, vector index, lexical index, short-term memory checkpoints, sessions, rate limits, (phase-2) preference store. No separate vector DB. (MongoDB Atlas until spec 023.)
-- **Models:** **Claude** for reasoning (Sonnet 5.5 + Haiku 5.5, Opus 5.5 for escalation and offline eval judging), **Voyage** for embeddings + rerank.
+- **Models:** **Claude** for reasoning (Sonnet 5.5 + Haiku 5.5, Opus 5.5 for escalation and offline eval judging), **Cohere** for embeddings + rerank.
 
 > **Interview line:** "I kept it to one backend language and one datastore deliberately — fewer moving parts, one trace to debug, one place for authz. Complexity is a cost I only pay when the use case demands it."

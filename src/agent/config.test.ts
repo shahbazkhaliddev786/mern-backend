@@ -4,7 +4,7 @@ import { AgentConfigError, getAgentConfig, type AgentEnv } from './config';
 const env = (overrides: Partial<AgentEnv> = {}): AgentEnv => ({
   AGENT_ENABLED: 'false',
   ANTHROPIC_API_KEY: '',
-  VOYAGE_API_KEY: '',
+  COHERE_API_KEY: '',
   LANGSMITH_TRACING: 'false',
   LANGSMITH_API_KEY: '',
   LANGSMITH_PROJECT: 'aljo-store-agent',
@@ -31,35 +31,35 @@ describe('getAgentConfig', () => {
       enabled: false,
       tracing: { enabled: false },
     });
-    expect(getAgentConfig(env({ AGENT_ENABLED: ' TRUE ', ANTHROPIC_API_KEY: 'k', VOYAGE_API_KEY: 'v' })).enabled).toBe(true);
+    expect(getAgentConfig(env({ AGENT_ENABLED: ' TRUE ', ANTHROPIC_API_KEY: 'k', COHERE_API_KEY: 'v' })).enabled).toBe(true);
   });
 
   it('returns the settings when enabled and complete', () => {
     const config = getAgentConfig(
-      env({ AGENT_ENABLED: 'true', ANTHROPIC_API_KEY: 'k', VOYAGE_API_KEY: 'v', LANGSMITH_TRACING: 'true', LANGSMITH_API_KEY: 'ls' }),
+      env({ AGENT_ENABLED: 'true', ANTHROPIC_API_KEY: 'k', COHERE_API_KEY: 'v', LANGSMITH_TRACING: 'true', LANGSMITH_API_KEY: 'ls' }),
     );
     expect(config).toEqual({
       enabled: true,
       anthropicApiKey: 'k',
-      voyageApiKey: 'v',
+      cohereApiKey: 'v',
       tracing: { enabled: true, apiKey: 'ls', project: 'aljo-store-agent' },
     });
   });
 
-  it('requires the Anthropic and Voyage keys when enabled', () => {
-    expect(missingFor({ AGENT_ENABLED: 'true' })).toEqual(['ANTHROPIC_API_KEY', 'VOYAGE_API_KEY']);
-    expect(missingFor({ AGENT_ENABLED: 'true', ANTHROPIC_API_KEY: 'k' })).toEqual(['VOYAGE_API_KEY']);
+  it('requires the Anthropic and Cohere keys when enabled', () => {
+    expect(missingFor({ AGENT_ENABLED: 'true' })).toEqual(['ANTHROPIC_API_KEY', 'COHERE_API_KEY']);
+    expect(missingFor({ AGENT_ENABLED: 'true', ANTHROPIC_API_KEY: 'k' })).toEqual(['COHERE_API_KEY']);
   });
 
   it('requires the LangSmith key only when tracing is on', () => {
-    const keys = { AGENT_ENABLED: 'true', ANTHROPIC_API_KEY: 'k', VOYAGE_API_KEY: 'v' };
+    const keys = { AGENT_ENABLED: 'true', ANTHROPIC_API_KEY: 'k', COHERE_API_KEY: 'v' };
     expect(missingFor({ ...keys, LANGSMITH_TRACING: 'true' })).toEqual(['LANGSMITH_API_KEY']);
     expect(missingFor(keys)).toEqual([]);
   });
 
   it('reports every missing variable in one error', () => {
     expect(() => getAgentConfig(env({ AGENT_ENABLED: 'true', LANGSMITH_TRACING: 'true' }))).toThrow(
-      'Missing: ANTHROPIC_API_KEY, VOYAGE_API_KEY, LANGSMITH_API_KEY',
+      'Missing: ANTHROPIC_API_KEY, COHERE_API_KEY, LANGSMITH_API_KEY',
     );
   });
 });

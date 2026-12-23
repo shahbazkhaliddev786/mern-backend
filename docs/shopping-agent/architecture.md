@@ -67,7 +67,7 @@ flowchart TB
     subgraph RAGPipe["RAG query pipeline — ask_store_knowledge"]
         QR["1. Self-contained question<br/>written by the agent model in the tool call"]
         HYB["2. Hybrid retrieve: vector + BM25, fused (top 20)"]
-        RR["3. Rerank — Voyage rerank-2.5 (top 4, score cut-off)"]
+        RR["3. Rerank — Cohere rerank-v3.5 (top 4, score cut-off)"]
         GEN["4. Grounded answer naming its topic"]
         QR --> HYB --> RR --> GEN
     end
@@ -135,7 +135,7 @@ flowchart LR
     DOCS["Store knowledge docs<br/>mern-backend/knowledge/*.md<br/>shipping · returns · payments · orders · account · contact · about"]
     CHUNK["Structural chunking<br/>1 question heading = 1 chunk<br/>skip TODO(owner) chunks"]
     CTX["Contextual Retrieval<br/>prepend 1-line context per chunk (Claude)"]
-    EMB["Embed — Voyage voyage-3.5"]
+    EMB["Embed — Cohere embed-english-v3.0"]
     IDX["Postgres knowledge_chunks<br/>pgvector (HNSW) + full text (tsvector)"]
     DOCS --> CHUNK --> CTX --> EMB --> IDX
 ```
@@ -218,8 +218,8 @@ Before payment, a checkout is a `PendingCheckout`, not an order: there are no un
 | Product search | **SQL query in v1; Typesense if evals need it** | Search problem, not RAG — need exact filters (price ≤ 50, in-stock). Vectors can't guarantee "under $50". The catalog is small, so the existing database filters cover v1; Typesense (typo tolerance, relevance ranking) is added only if search evals fail. | — |
 | Knowledge retrieval | **Hybrid (vector + BM25)** | Policy text is keyword-heavy ("refund", "30 days"); pure vector misses exact terms, pure BM25 misses paraphrase. | Shopify: "hybrid retrieval — lexical + semantic" |
 | Chunking | **Structural (1 logical unit/chunk)** + Contextual Retrieval | Docs are pre-structured; fixed-size splits policies mid-sentence. | Undisclosed → data-driven + Anthropic Contextual Retrieval |
-| Reranking | **Voyage rerank-2.5** | Cheap precision bump; wrong policy answer = false promise. | Undisclosed → RAG research + proven by DeepEval `contextual_precision` |
-| Embeddings | **Voyage voyage-3.5** | Claude-native recommendation; strong + cheap. | — |
+| Reranking | **Cohere rerank-v3.5** | Cheap precision bump; wrong policy answer = false promise. | Undisclosed → RAG research + proven by DeepEval `contextual_precision` |
+| Embeddings | **Cohere embed-english-v3.0** | 1024-dim, strong + cheap; independent vendor (MongoDB acquired Voyage). | — |
 | Vector store | **pgvector** (+ Postgres full text) | Reuse the store's database — one datastore, not a new Pinecone/Qdrant (moved from Atlas Vector Search in spec 023). | — |
 | Short-term memory | **Checkpointer** | Multi-turn reference resolution. | standard agent practice |
 | Write safety | **`interrupt()` + checkout reuse** | Confirm irreversible / bulk / account / external actions; reversible cart edits auto-execute to avoid confirmation fatigue. No double checkouts: an open `PendingCheckout` for the same cart + address is reused, and the webhook is idempotent on the Stripe session id, so no double orders. | — |

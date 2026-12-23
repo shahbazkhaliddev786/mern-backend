@@ -20,9 +20,9 @@ export const AGENT_EFFORT = {
 
 // Store-knowledge retrieval (spec 013). Starting points, tuned with the knowledge goldens.
 export const KNOWLEDGE = {
-  embedModel: 'voyage-3.5',
+  embedModel: 'embed-english-v3.0',
   dimensions: 1024,
-  rerankModel: 'rerank-2.5',
+  rerankModel: 'rerank-v3.5',
   /** Results taken from each search, and kept after fusion. */
   candidates: 20,
   /** Passages kept after rerank. */
@@ -46,7 +46,7 @@ export const CHECKPOINT_TTL_SECONDS = 2_592_000;
 export interface AgentEnv {
   AGENT_ENABLED: string;
   ANTHROPIC_API_KEY: string;
-  VOYAGE_API_KEY: string;
+  COHERE_API_KEY: string;
   LANGSMITH_TRACING: string;
   LANGSMITH_API_KEY: string;
   LANGSMITH_PROJECT: string;
@@ -55,7 +55,7 @@ export interface AgentEnv {
 export interface AgentConfig {
   enabled: boolean;
   anthropicApiKey: string;
-  voyageApiKey: string;
+  cohereApiKey: string;
   tracing: { enabled: boolean; apiKey: string; project: string };
 }
 
@@ -75,14 +75,14 @@ export function getAgentConfig(env: AgentEnv = config): AgentConfig {
   const agentConfig: AgentConfig = {
     enabled: isTrue(env.AGENT_ENABLED),
     anthropicApiKey: env.ANTHROPIC_API_KEY,
-    voyageApiKey: env.VOYAGE_API_KEY,
+    cohereApiKey: env.COHERE_API_KEY,
     tracing: { enabled: isTrue(env.LANGSMITH_TRACING), apiKey: env.LANGSMITH_API_KEY, project: env.LANGSMITH_PROJECT },
   };
   if (!agentConfig.enabled) return agentConfig;
 
   const missing: string[] = [];
   if (!agentConfig.anthropicApiKey) missing.push('ANTHROPIC_API_KEY');
-  if (!agentConfig.voyageApiKey) missing.push('VOYAGE_API_KEY');
+  if (!agentConfig.cohereApiKey) missing.push('COHERE_API_KEY');
   if (agentConfig.tracing.enabled && !agentConfig.tracing.apiKey) missing.push('LANGSMITH_API_KEY');
   if (missing.length > 0) throw new AgentConfigError(missing);
   return agentConfig;

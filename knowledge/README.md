@@ -11,7 +11,7 @@ Source documents for the shopping agent's `ask_store_knowledge` tool (milestone 
 
 ## Publishing changes
 
-The agent reads these files from the database, not from disk (spec 013). After editing them, run this once per environment, with that environment's `DATABASE_URL`, `ANTHROPIC_API_KEY` and `VOYAGE_API_KEY`:
+The agent reads these files from the database, not from disk (spec 013). After editing them, run this once per environment, with that environment's `DATABASE_URL`, `ANTHROPIC_API_KEY` and `COHERE_API_KEY`:
 
 ```bash
 npm run agent:ingest            # adds, updates and removes chunks; unchanged chunks cost nothing

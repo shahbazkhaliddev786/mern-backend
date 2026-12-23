@@ -293,7 +293,7 @@ describe('Opus escalation (spec 015)', () => {
       };
       return new Response(JSON.stringify(message), { status: 200, headers: { 'content-type': 'application/json' } });
     }) as typeof globalThis.fetch;
-    const config = { enabled: true, anthropicApiKey: 'test-key', voyageApiKey: '', tracing: { enabled: false, apiKey: '', project: '' } };
+    const config = { enabled: true, anthropicApiKey: 'test-key', cohereApiKey: '', tracing: { enabled: false, apiKey: '', project: '' } };
     const same = () => toolCall('view_cart');
     const graph = buildAgentGraph({
       model: new ScriptedChatModel([same(), same(), same()]),
@@ -394,7 +394,7 @@ describe('request sent to Claude', () => {
       return new Response(JSON.stringify(message), { status: 200, headers: { 'content-type': 'application/json' } });
     }) as typeof globalThis.fetch;
     const model = createChatModel(
-      { enabled: true, anthropicApiKey: 'test-key', voyageApiKey: '', tracing: { enabled: false, apiKey: '', project: '' } },
+      { enabled: true, anthropicApiKey: 'test-key', cohereApiKey: '', tracing: { enabled: false, apiKey: '', project: '' } },
       { fetch, maxRetries: 0 },
     );
     const graph = buildAgentGraph({ model, tools: [recordingTool('view_cart').tool], checkpointer: new MemorySaver(), userId: 'u1' });

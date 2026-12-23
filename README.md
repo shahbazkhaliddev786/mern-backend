@@ -21,7 +21,7 @@ The Neon integration in Vercel sets the database variables:
 Then:
 - **Run the migrations:** `npm run db:migrate` against the database, with `DATABASE_URL_UNPOOLED` set, before the first deploy and after any schema change.
 - **Set `CRON_SECRET`** (any long random string) for Production. Vercel Cron calls `GET /api/v1/internal/cleanup` daily (`vercel.json`), which deletes expired records; it refuses every call while the secret is unset.
-- **Load the store knowledge** with `npm run agent:ingest` (it needs the Anthropic and Voyage keys) whenever `knowledge/` changes. A copy from MongoDB brings existing chunks along.
+- **Load the store knowledge** with `npm run agent:ingest` (it needs the Anthropic and Cohere keys) whenever `knowledge/` changes.
 
 ## Scripts
 

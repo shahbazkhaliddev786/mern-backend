@@ -105,7 +105,7 @@ jobs:
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
       TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-      VOYAGE_API_KEY: ${{ secrets.VOYAGE_API_KEY }}
+      COHERE_API_KEY: ${{ secrets.COHERE_API_KEY }}
       # The run's options, with the same cheap defaults if an input is left empty.
       EVAL_SETUP: ${{ inputs.setup || 'cascade' }}
       EVAL_CASES: ${{ inputs.cases || 'smoke' }}
@@ -116,12 +116,12 @@ jobs:
       - name: Check for API keys
         id: keys
         run: |
-          if [ -n "$ANTHROPIC_API_KEY" ] && { [ "$RUN_KNOWLEDGE" != 'true' ] || [ -n "$VOYAGE_API_KEY" ]; }; then
+          if [ -n "$ANTHROPIC_API_KEY" ] && { [ "$RUN_KNOWLEDGE" != 'true' ] || [ -n "$COHERE_API_KEY" ]; }; then
             echo "present=true" >> "$GITHUB_OUTPUT"
             echo "Options: setup=$EVAL_SETUP · cases=$EVAL_CASES · judge=$EVAL_JUDGE · token cap per setup=$EVAL_TOKEN_BUDGET · knowledge=$RUN_KNOWLEDGE" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "Skipped: no API keys. Set ANTHROPIC_API_KEY (and VOYAGE_API_KEY for the knowledge evals) as repository secrets to run the judged evals." >> "$GITHUB_STEP_SUMMARY"
+            echo "Skipped: no API keys. Set ANTHROPIC_API_KEY (and COHERE_API_KEY for the knowledge evals) as repository secrets to run the judged evals." >> "$GITHUB_STEP_SUMMARY"
           fi
       - if: steps.keys.outputs.present == 'true'
         uses: actions/checkout@v4

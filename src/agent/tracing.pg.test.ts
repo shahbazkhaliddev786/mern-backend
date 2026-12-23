@@ -55,7 +55,7 @@ describe.skipIf(!TEST_DATABASE_URL)('a traced checkout turn', () => {
     const [cart] = await db.insert(tables.carts).values({ userId }).returning();
     await db.insert(tables.cartItems).values({ cartId: cart!.id, productId: product!.id, quantity: 2 });
 
-    Object.assign(config, { AGENT_ENABLED: 'true', ANTHROPIC_API_KEY: 'test', VOYAGE_API_KEY: 'test' });
+    Object.assign(config, { AGENT_ENABLED: 'true', ANTHROPIC_API_KEY: 'test', COHERE_API_KEY: 'test' });
     setAgentLimiters(memoryLimiters());
     const address = { fullName: 'Jane Doe', address: '1 Main St', city: 'Lahore', postalCode: '54000', country: 'Pakistan' };
     const checkpointer = new MemorySaver();

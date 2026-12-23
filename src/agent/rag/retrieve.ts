@@ -1,6 +1,6 @@
 // Store-knowledge retrieval (spec 013): vector and keyword search in parallel, reciprocal-rank
-// fusion, Voyage rerank, then a relevance cut-off. Every external call comes in through
-// RetrievalDeps, so the pipeline is tested without Voyage or a database. The searches run on
+// fusion, Cohere rerank, then a relevance cut-off. Every external call comes in through
+// RetrievalDeps, so the pipeline is tested without Cohere or a database. The searches run on
 // Postgres (spec 023): pgvector by meaning, full-text search by words.
 
 import { asc, cosineDistance, desc, sql } from 'drizzle-orm';
@@ -8,7 +8,7 @@ import { getDb, type Executor } from '../../db/client.js';
 import { knowledgeChunks } from '../../db/schema/index.js';
 import { KNOWLEDGE } from '../config.js';
 import { chunkDocument } from './chunk.js';
-import type { EmbedFn, RerankFn } from './voyage.js';
+import type { EmbedFn, RerankFn } from './cohere.js';
 
 export interface SearchHit {
   id: string;
@@ -109,17 +109,17 @@ export const textSearchQuery = (db: Executor, question: string, limit: number) =
     .orderBy(desc(sql`ts_rank_cd(${knowledgeChunks.search}, ${anyWord(question)})`), asc(knowledgeChunks.id))
     .limit(limit);
 
-/** The real searches on Postgres, with Voyage for the query embedding and the rerank. */
-export function createRetrievalDeps(voyage: { embed: EmbedFn; rerank: RerankFn }, db?: Executor): RetrievalDeps {
+/** The real searches on Postgres, with Cohere for the query embedding and the rerank. */
+export function createRetrievalDeps(cohere: { embed: EmbedFn; rerank: RerankFn }, db?: Executor): RetrievalDeps {
   return {
     embedQuery: async (question) => {
-      const [vector] = await voyage.embed([question], 'query');
-      if (!vector) throw new Error('Voyage returned no query embedding');
+      const [vector] = await cohere.embed([question], 'query');
+      if (!vector) throw new Error('Cohere returned no query embedding');
       return vector;
     },
-    // Two queries, run side by side by searchKnowledge: the word search while Voyage embeds.
+    // Two queries, run side by side by searchKnowledge: the word search while Cohere embeds.
     vectorSearch: (vector, limit) => vectorSearchQuery(db ?? getDb(), vector, limit),
     textSearch: (question, limit) => textSearchQuery(db ?? getDb(), question, limit),
-    rerank: voyage.rerank,
+    rerank: cohere.rerank,
   };
 }

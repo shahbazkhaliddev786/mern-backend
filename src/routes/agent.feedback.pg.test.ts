@@ -91,7 +91,7 @@ describe.skipIf(!TEST_DATABASE_URL)('agent feedback and sampling (spec 021)', ()
     await testDb?.drop();
   });
   beforeEach(async () => {
-    Object.assign(config, { AGENT_ENABLED: 'true', ANTHROPIC_API_KEY: 'test-key', VOYAGE_API_KEY: 'test-voyage-key', LANGSMITH_TRACING: 'false' });
+    Object.assign(config, { AGENT_ENABLED: 'true', ANTHROPIC_API_KEY: 'test-key', COHERE_API_KEY: 'test-cohere-key', LANGSMITH_TRACING: 'false' });
     setAgentLimiters(memoryLimiters());
     sampleRate = 0;
     saveSample = async (sample) => {

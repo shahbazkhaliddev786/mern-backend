@@ -1,5 +1,5 @@
 // Store-knowledge evals (spec 013, evals.md): the real agent model and tool, judged by Opus.
-// Needs ANTHROPIC_API_KEY, VOYAGE_API_KEY and DATABASE_URL pointing at a database where
+// Needs ANTHROPIC_API_KEY, COHERE_API_KEY and DATABASE_URL pointing at a database where
 // `npm run db:migrate` and `npm run agent:ingest` have run. Skipped without them.
 //   npm run eval:knowledge
 
@@ -29,7 +29,7 @@ interface Golden {
 
 // evals.md thresholds, on the mean over the answerable goldens.
 const THRESHOLDS = { recall: 0.8, precision: 0.7, faithfulness: 0.9 };
-const READY = Boolean(config.ANTHROPIC_API_KEY && config.VOYAGE_API_KEY && config.DATABASE_URL);
+const READY = Boolean(config.ANTHROPIC_API_KEY && config.COHERE_API_KEY && config.DATABASE_URL);
 
 interface Turn {
   answer: string;

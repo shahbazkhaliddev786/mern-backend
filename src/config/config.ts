@@ -26,7 +26,7 @@ export default {
     // AI shopping agent — checked lazily by getAgentConfig() in src/agent/config.ts
     AGENT_ENABLED: process.env.AGENT_ENABLED || 'false',
     ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY || '',
-    VOYAGE_API_KEY: process.env.VOYAGE_API_KEY || '',
+    COHERE_API_KEY: process.env.COHERE_API_KEY || '',
     LANGSMITH_TRACING: process.env.LANGSMITH_TRACING || 'false',
     LANGSMITH_API_KEY: process.env.LANGSMITH_API_KEY || '',
     LANGSMITH_PROJECT: process.env.LANGSMITH_PROJECT || 'aljo-store-agent',

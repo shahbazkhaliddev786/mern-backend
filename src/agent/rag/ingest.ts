@@ -1,13 +1,13 @@
 // Loads the store-knowledge files into the knowledge_chunks table (spec 013, spec 023). Run with
 // `npm run agent:ingest` after the files change. Running it again with no changes makes no
-// Claude or Voyage calls: a chunk whose content hash is unchanged keeps its context and embedding.
+// Claude or Cohere calls: a chunk whose content hash is unchanged keeps its context and embedding.
 
 import { inArray, sql } from 'drizzle-orm';
 import { getDb, type Executor } from '../../db/client.js';
 import { knowledgeChunks } from '../../db/schema/index.js';
 import { chunkDocument, chunkKnowledge, type KnowledgeChunk, type KnowledgeFile } from './chunk.js';
 import type { ContextFn } from './context.js';
-import type { EmbedFn } from './voyage.js';
+import type { EmbedFn } from './cohere.js';
 
 export interface IngestDeps {
   /** The app's database unless given. */
@@ -25,7 +25,7 @@ export interface IngestReport {
   skipped: string[];
 }
 
-// Voyage takes up to 1,000 texts per request; smaller batches keep each request quick.
+// Cohere takes up to 96 texts per embed request; 64 keeps each request quick and under the limit.
 const EMBED_BATCH = 64;
 // Rows per insert statement: well under Postgres's limit on query parameters.
 const WRITE_BATCH = 100;

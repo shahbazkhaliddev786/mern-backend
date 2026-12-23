@@ -1,7 +1,7 @@
 // `npm run agent:ingest` — loads mern-backend/knowledge/ into the knowledge_chunks table (spec 013)
 // of DATABASE_URL. Run it after `npm run db:migrate`, and again whenever the knowledge files change;
 // unchanged chunks cost nothing. `--dry-run` only prints the chunks, with no database, Claude or
-// Voyage calls.
+// Cohere calls.
 
 import config from '../config/config.js';
 import { closeDb, getDb } from '../db/client.js';
@@ -9,7 +9,7 @@ import { getAgentConfig } from './config.js';
 import { chunkKnowledge, readKnowledgeFiles } from './rag/chunk.js';
 import { createContextWriter } from './rag/context.js';
 import { ingestKnowledge } from './rag/ingest.js';
-import { createVoyage } from './rag/voyage.js';
+import { createCohere } from './rag/cohere.js';
 
 // Operator output for a one-off command, so stdout rather than the app logger.
 const print = (line: string) => process.stdout.write(`${line}\n`);
@@ -25,10 +25,10 @@ async function main() {
   }
 
   // The keys are needed whether or not the agent is switched on in this environment.
-  const { anthropicApiKey, voyageApiKey } = getAgentConfig({ ...config, AGENT_ENABLED: 'true' });
+  const { anthropicApiKey, cohereApiKey } = getAgentConfig({ ...config, AGENT_ENABLED: 'true' });
   const report = await ingestKnowledge(files, {
     db: getDb(),
-    embed: createVoyage(voyageApiKey).embed,
+    embed: createCohere(cohereApiKey).embed,
     writeContext: createContextWriter(anthropicApiKey),
   });
 

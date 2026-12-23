@@ -25,7 +25,7 @@ const { setAgentLimiters } = await import('./limits');
 const { usageOf } = await import('./graph');
 const { default: logger, withTraceIds } = await import('../utils/logger');
 
-const config = { enabled: true, anthropicApiKey: 'k', voyageApiKey: 'v', tracing: { enabled: false, apiKey: '', project: '' } };
+const config = { enabled: true, anthropicApiKey: 'k', cohereApiKey: 'v', tracing: { enabled: false, apiKey: '', project: '' } };
 const turnSpans = () => memory.getFinishedSpans().filter((s) => s.name === 'agent.turn');
 
 async function run(sonnet: InstanceType<typeof AIMessage>[], opus?: InstanceType<typeof AIMessage>[]) {

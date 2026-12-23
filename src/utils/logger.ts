@@ -1,6 +1,7 @@
 import dns from 'dns';
 
 import { isSpanContextValid, trace } from '@opentelemetry/api';
+import { logs, SeverityNumber, type AnyValue } from '@opentelemetry/api-logs';
 import pino, { stdSerializers } from 'pino';
 import type { Logger as PinoLogger } from 'pino';
 import pretty from 'pino-pretty';
@@ -86,12 +87,32 @@ const serializeErrors = (meta: Meta): Meta => {
   return out ?? meta;
 };
 
+// Ship each line to the OTel Logs SDK as well, so logs reach Loki over the same OTLP pipeline as
+// traces and metrics (spec 024). `logs.getLogger` resolves the global LoggerProvider lazily at emit
+// time — a no-op until tracing.ts registers one (off in dev/tests), and the emit captures the active
+// span so the log line links to its trace. This explicit emit needs no module-hooking, so it's
+// deterministic under any loader.
+const otelLogger = logs.getLogger('aljo-store-backend');
+const SEVERITY: Record<'info' | 'warn' | 'error' | 'debug', SeverityNumber> = {
+  debug: SeverityNumber.DEBUG,
+  info: SeverityNumber.INFO,
+  warn: SeverityNumber.WARN,
+  error: SeverityNumber.ERROR,
+};
+
 const emit = (level: 'info' | 'warn' | 'error' | 'debug', message: string, meta?: Meta) => {
-  if (meta !== undefined) {
-    pinoInstance[level](serializeErrors(meta), message);
+  const serialized = meta !== undefined ? serializeErrors(meta) : undefined;
+  if (serialized !== undefined) {
+    pinoInstance[level](serialized, message);
   } else {
     pinoInstance[level](message);
   }
+  otelLogger.emit({
+    severityNumber: SEVERITY[level],
+    severityText: level.toUpperCase(),
+    body: message,
+    ...(serialized ? { attributes: serialized as Record<string, AnyValue> } : {}),
+  });
 };
 
 const logger = {

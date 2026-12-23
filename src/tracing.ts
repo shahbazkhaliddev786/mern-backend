@@ -12,7 +12,9 @@ import { NodeSDK, resources, tracing as sdkTracing } from '@opentelemetry/sdk-no
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto';
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto';
 import { AggregationTemporalityPreference } from '@opentelemetry/exporter-metrics-otlp-http';
+import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-proto';
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
+import { BatchLogRecordProcessor, type LogRecordProcessor } from '@opentelemetry/sdk-logs';
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
 import { PgInstrumentation } from '@opentelemetry/instrumentation-pg';
 import { LangSmithOTLPTraceExporter } from 'langsmith/experimental/otel/exporter';
@@ -21,6 +23,7 @@ import config from './config/config.js';
 let sdk: NodeSDK | null = null;
 let processors: sdkTracing.SpanProcessor[] = [];
 let metricReader: PeriodicExportingMetricReader | null = null;
+let logProcessor: LogRecordProcessor | null = null;
 
 /**
  * Starts tracing with the given exporters. `immediate` exports each span as it ends, for tests;
@@ -44,10 +47,19 @@ export function startTracing(exporters: sdkTracing.SpanExporter[], { immediate =
           exportIntervalMillis: 15000,
         })
       : null;
+  // Logs go to the same OTLP backend (Grafana Cloud's Loki, spec 024). Registering a log processor
+  // makes NodeSDK set the global LoggerProvider; logger.ts then emits each line through the logs API
+  // (an explicit emit, not module-hooked auto-instrumentation — deterministic under any loader). The
+  // emit captures the active span, so a log line links to its trace in Grafana. Off in tests
+  // (`immediate`) and when no endpoint is set.
+  const logsOn = !immediate && Boolean(config.OTEL_EXPORTER_OTLP_ENDPOINT);
+  logProcessor = logsOn ? new BatchLogRecordProcessor({ exporter: new OTLPLogExporter() }) : null;
+
   sdk = new NodeSDK({
     resource: resources.resourceFromAttributes({ 'service.name': 'aljo-store-backend', 'deployment.environment.name': config.ENV }),
     spanProcessors: processors,
     ...(metricReader ? { metricReader } : {}),
+    ...(logProcessor ? { logRecordProcessors: [logProcessor] } : {}),
     // No query values: Postgres spans keep the SQL, whose values travel separately as parameters
     // and aren't recorded.
     instrumentations: [new HttpInstrumentation(), new PgInstrumentation({ enhancedDatabaseReporting: false })],
@@ -86,6 +98,7 @@ export async function stopTracing(timeoutMs = 1000): Promise<void> {
   sdk = null;
   processors = [];
   metricReader = null;
+  logProcessor = null;
   let timer: NodeJS.Timeout | undefined;
   try {
     // Shutdown flushes first; an exporter that never answers mustn't keep the registrations alive.
@@ -137,9 +150,27 @@ export async function flushMetrics(timeoutMs = 2000): Promise<void> {
   }
 }
 
-/** Flushes both spans and metrics. Call this at the end of a request that may freeze the function. */
+/**
+ * Sends buffered logs before a response ends, for the same reason as spans and metrics. Waits at
+ * most `timeoutMs`, and never throws. A no-op when logs are off.
+ */
+export async function flushLogs(timeoutMs = 2000): Promise<void> {
+  if (!logProcessor) return;
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<'timeout'>((resolve) => (timer = setTimeout(() => resolve('timeout'), timeoutMs)));
+  try {
+    const result = await Promise.race([logProcessor.forceFlush(), timeout]);
+    if (result === 'timeout') await logWarning('LOG_FLUSH_TIMEOUT', { timeoutMs });
+  } catch (error) {
+    await logWarning('LOG_FLUSH_FAILED', { error: error instanceof Error ? error.message : String(error) });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Flushes spans, metrics and logs. Call this at the end of a request that may freeze the function. */
 export async function flushTelemetry(timeoutMs = 2000): Promise<void> {
-  await Promise.all([flushTraces(timeoutMs), flushMetrics(timeoutMs)]);
+  await Promise.all([flushTraces(timeoutMs), flushMetrics(timeoutMs), flushLogs(timeoutMs)]);
 }
 
 // Loaded on use, long after start-up, so this file keeps no app imports beyond config.

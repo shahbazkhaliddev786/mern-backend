@@ -1,7 +1,7 @@
 import dns from 'dns';
 
 import { isSpanContextValid, trace } from '@opentelemetry/api';
-import pino from 'pino';
+import pino, { stdSerializers } from 'pino';
 import type { Logger as PinoLogger } from 'pino';
 import pretty from 'pino-pretty';
 import config from '../config/config.js';
@@ -67,13 +67,28 @@ const pinoInstance: PinoLogger = isDevelopment
 // --------------------
 // Preserves the winston-style `logger.level(message, meta)` call signature used across the
 // codebase. Pino's native order is `(mergingObject, message)`, so we flip the arguments here —
-// keeping all existing call sites untouched. Error values passed in `meta` are serialized by
-// pino's standard serializers.
+// keeping all existing call sites untouched.
 type Meta = Record<string, unknown>;
+
+// pino only serializes an Error under the `err` key; under any other key a raw Error becomes `{}`
+// (message/stack are non-enumerable), silently dropping the detail at sites like
+// `logger.error('X', { meta: err })`. The old winston format serialized Errors under any key, so
+// restore that: replace any Error value with pino's standard error shape (type, message, stack).
+// Only clones `meta` when an Error is actually present.
+const serializeErrors = (meta: Meta): Meta => {
+  let out: Meta | undefined;
+  for (const [key, value] of Object.entries(meta)) {
+    if (value instanceof Error) {
+      out ??= { ...meta };
+      out[key] = stdSerializers.err(value);
+    }
+  }
+  return out ?? meta;
+};
 
 const emit = (level: 'info' | 'warn' | 'error' | 'debug', message: string, meta?: Meta) => {
   if (meta !== undefined) {
-    pinoInstance[level](meta, message);
+    pinoInstance[level](serializeErrors(meta), message);
   } else {
     pinoInstance[level](message);
   }

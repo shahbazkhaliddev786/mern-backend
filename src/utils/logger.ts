@@ -1,16 +1,11 @@
 import dns from 'dns';
 
-import util from 'util';
 import { isSpanContextValid, trace } from '@opentelemetry/api';
-import { createLogger, format, transports } from 'winston';
+import pino from 'pino';
+import type { Logger as PinoLogger } from 'pino';
+import pretty from 'pino-pretty';
 import config from '../config/config.js';
-import path from 'path';
-import { red, blue, yellow, green, magenta } from 'colorette';
 import * as sourceMapSupport from 'source-map-support';
-import { fileURLToPath } from 'url';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 // Enable source map support for stack traces
 sourceMapSupport.install();
@@ -29,111 +24,66 @@ try {
 }
 
 // --------------------
-// Helper to color log levels
-// --------------------
-const colorizeLevel = (level: string) => {
-  switch (level.toUpperCase()) {
-    case 'ERROR':
-      return red(level);
-    case 'INFO':
-      return blue(level);
-    case 'WARN':
-      return yellow(level);
-    default:
-      return level;
-  }
-};
-
-// --------------------
-// Console log format
-// --------------------
-const consoleLogFormat = format.printf((info) => {
-    const { level, message, timestamp } = info as { level: string; message: string; timestamp: string };
-    const meta = { ...info, level: undefined, message: undefined, timestamp: undefined };
-
-    const customLevel = colorizeLevel(level.toUpperCase());
-    const customTimestamp = green(timestamp); // now typed as string
-
-    const customMeta = util.inspect(meta, { showHidden: false, depth: null, colors: true });
-
-    return `${customLevel} [${customTimestamp}] ${message}\n${magenta('META')} ${customMeta}\n`;
-});
-
-
-const consoleTransport = () => {
-  return [
-    new transports.Console({
-      level: 'info',
-      format: format.combine(format.timestamp(), consoleLogFormat),
-    }),
-  ];
-};
-
-// --------------------
-// File log format
-// --------------------
-const fileLogFormat = format.printf(({ level, message, timestamp, ...meta }) => {
-  const logMeta: Record<string, unknown> = {};
-
-  for (const [key, value] of Object.entries(meta)) {
-    if (value instanceof Error) {
-      logMeta[key] = {
-        name: value.name,
-        message: value.message,
-        trace: value.stack || '',
-      };
-    } else {
-      logMeta[key] = value;
-    }
-  }
-
-  return JSON.stringify(
-    {
-      level: level.toUpperCase(),
-      message,
-      timestamp,
-      meta: logMeta,
-    },
-    null,
-    4
-  );
-});
-
-const fileTransport = () => {
-  // Vercel has a read-only filesystem (except /tmp), so we cannot write to logs/
-  if (process.env.VERCEL || config.ENV === 'production') {
-    return [];
-  }
-  return [
-    new transports.File({
-      filename: path.join(__dirname, '../../logs', `${config.ENV}.log`),
-      level: 'info',
-      format: format.combine(format.timestamp(), fileLogFormat),
-    }),
-  ];
-};
-
-// --------------------
 // Trace ids (spec 017): a line written during a traced request names its trace, so an alert or
 // audit line leads to the full request. Nothing is added when tracing is off.
+//
+// Kept as a format-like object with a `transform(info)` method so the shape the original
+// winston format exposed (and the tests depend on) survives the move to pino. The same
+// helper feeds pino's `mixin`, so every line inside a span still carries traceId/spanId.
 // --------------------
-export const withTraceIds = format((info) => {
-  const span = trace.getActiveSpan()?.spanContext();
-  if (span && isSpanContextValid(span)) {
-    info.traceId = span.traceId;
-    info.spanId = span.spanId;
-  }
-  return info;
+export const withTraceIds = () => ({
+  transform(info: Record<string, unknown>) {
+    const span = trace.getActiveSpan()?.spanContext();
+    if (span && isSpanContextValid(span)) {
+      info.traceId = span.traceId;
+      info.spanId = span.spanId;
+    }
+    return info;
+  },
 });
 
 // --------------------
-// Logger instance
+// Pino instance
 // --------------------
-const logger = createLogger({
-  format: withTraceIds(),
-  defaultMeta: { meta: {} },
-  // The MongoDB transport went with MongoDB (spec 023); on Vercel the console is the log.
-  transports: [...fileTransport(), ...consoleTransport()],
-});
+// Development: pretty, colorized console (replaces the old winston console + file transports;
+//   the comment below still holds — on Vercel the console is the log). pino-pretty is wired as a
+//   direct synchronous stream rather than a transport target, so no worker thread is spawned —
+//   which keeps it safe under tsx/vitest where the logger is imported at module load.
+// Production / Vercel: structured JSON straight to stdout, serverless-safe.
+const isDevelopment = config.ENV === 'development' && !process.env.VERCEL;
+
+const pinoOptions = {
+  level: process.env.LOG_LEVEL || 'info',
+  // Inject the active trace/span ids into every line, matching the old winston format.
+  mixin: () => withTraceIds().transform({}),
+};
+
+const pinoInstance: PinoLogger = isDevelopment
+  ? pino(pinoOptions, pretty({ colorize: true, translateTime: 'SYS:standard', ignore: 'pid,hostname' }))
+  : pino(pinoOptions);
+
+// --------------------
+// Logger wrapper
+// --------------------
+// Preserves the winston-style `logger.level(message, meta)` call signature used across the
+// codebase. Pino's native order is `(mergingObject, message)`, so we flip the arguments here —
+// keeping all existing call sites untouched. Error values passed in `meta` are serialized by
+// pino's standard serializers.
+type Meta = Record<string, unknown>;
+
+const emit = (level: 'info' | 'warn' | 'error' | 'debug', message: string, meta?: Meta) => {
+  if (meta !== undefined) {
+    pinoInstance[level](meta, message);
+  } else {
+    pinoInstance[level](message);
+  }
+};
+
+const logger = {
+  info: (message: string, meta?: Meta) => emit('info', message, meta),
+  warn: (message: string, meta?: Meta) => emit('warn', message, meta),
+  error: (message: string, meta?: Meta) => emit('error', message, meta),
+  debug: (message: string, meta?: Meta) => emit('debug', message, meta),
+};
 
 export default logger;
